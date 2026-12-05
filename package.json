@@ -1,0 +1,32 @@
+{
+  "name": "capsulink",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp run -r --parallel dev",
+    "build": "vp run -r build",
+    "check": "vp check",
+    "check:full": "vp check && pnpm typecheck:tsrs:local",
+    "typecheck": "pnpm typecheck:shared && pnpm typecheck:api && pnpm typecheck:web",
+    "typecheck:shared": "tsc --noEmit -p packages/shared/tsconfig.json",
+    "typecheck:api": "tsc --noEmit -p apps/api/tsconfig.json",
+    "typecheck:web": "tsc --runExternalCode --noEmit -p apps/web/tsconfig.json",
+    "typecheck:tsrs": "tsrs --noEmit -p packages/shared/tsconfig.json && tsrs --noEmit -p apps/api/tsconfig.json && tsrs --runExternalCode --noEmit -p apps/web/tsconfig.json",
+    "typecheck:tsrs:local": "$HOME/.local/bin/tsrs --noEmit -p packages/shared/tsconfig.json && $HOME/.local/bin/tsrs --noEmit -p apps/api/tsconfig.json && $HOME/.local/bin/tsrs --runExternalCode --noEmit -p apps/web/tsconfig.json",
+    "tsrs:build": "bash scripts/build-tsrs-plain.sh",
+    "test": "vp run -r test",
+    "db:migrate": "pnpm --filter @capsulink/api db:migrate"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vue/content-mapper": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "packageManager": "pnpm@12.26.0"
+}

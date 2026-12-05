@@ -1,0 +1,31 @@
+{
+  "name": "@capsulink/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@capsulink/shared": "workspace:*",
+    "@vue/reactivity": "3.6.0-rc.18",
+    "@vue/runtime-dom": "3.6.0-rc.18",
+    "@vue/runtime-vapor": "3.6.0-rc.18",
+    "reka-ui": "catalog:",
+    "vue": "catalog:",
+    "vue-router": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/compiler-sfc": "3.6.0-rc.18",
+    "@vue/content-mapper": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
