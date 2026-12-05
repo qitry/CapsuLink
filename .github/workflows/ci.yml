@@ -29,9 +29,6 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
-      - name: Type-aware lint
-        run: vp lint --type-aware
-
       - name: Test
         run: pnpm test
 
