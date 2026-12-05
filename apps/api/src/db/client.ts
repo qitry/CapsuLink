@@ -1,25 +1,28 @@
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { createClient, type Client } from '@libsql/client'
-import { env } from '../env'
+import { createClient, type Client } from '@libsql/client/web'
+import type { AppConfig } from '../env'
 
-export function createDb(url = env.LIBSQL_URL): Client {
-  if (url.startsWith('file:')) {
-    const filePath = url.slice('file:'.length)
-    if (filePath !== ':memory:') {
-      mkdirSync(dirname(filePath), { recursive: true })
+let cached: { key: string; client: Client } | null = null
+
+export function createDb(url: string, authToken?: string): Client {
+  const config: Parameters<typeof createClient>[0] = { url }
+  if (authToken) {
+    config.authToken = authToken
+  }
+  return createClient(config)
+}
+
+export function getDb(config: AppConfig): Client | null {
+  if (!config.databaseConfigured) {
+    return null
+  }
+
+  const key = `${config.databaseUrl}|${config.databaseAuthToken ?? ''}`
+  if (!cached || cached.key !== key) {
+    cached = {
+      key,
+      client: createDb(config.databaseUrl, config.databaseAuthToken),
     }
   }
 
-  const config: Parameters<typeof createClient>[0] = { url }
-
-  if (env.LIBSQL_AUTH_TOKEN) {
-    config.authToken = env.LIBSQL_AUTH_TOKEN
-  }
-  if (env.LIBSQL_SYNC_URL) {
-    config.syncUrl = env.LIBSQL_SYNC_URL
-    config.syncInterval = 60
-  }
-
-  return createClient(config)
+  return cached.client
 }

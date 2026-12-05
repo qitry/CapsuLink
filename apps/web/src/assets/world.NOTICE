@@ -1,0 +1,6 @@
+World map paths derived from @svg-maps/world 2.0.0
+Copyright (c) Victor Cazanave
+Licensed under CC-BY-4.0
+https://github.com/VictorCazanave/svg-maps
+
+Coordinates were rounded to integers to reduce the bundle size.

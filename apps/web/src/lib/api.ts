@@ -1,11 +1,19 @@
 import {
+  AdminDeleteResponseSchema,
+  AdminLinksResponseSchema,
+  AdminLoginResponseSchema,
+  AnalyticsResponseSchema,
   ApiErrorSchema,
   CreateLinkResponseSchema,
   PublicConfigSchema,
-  type CreateFileLinkOptions,
+  type AdminDeleteResponse,
+  type AdminLinksResponse,
+  type AdminLoginResponse,
+  type AnalyticsResponse,
   type Link,
   type PublicConfig,
 } from '@capsulink/shared'
+import { getAdminToken } from './auth'
 
 export class ApiClientError extends Error {
   readonly status: number
@@ -21,6 +29,18 @@ export class ApiClientError extends Error {
   }
 }
 
+export interface CreateUrlLinkOptions {
+  url: string
+  code?: string
+  interstitial: boolean
+  expiresAt?: string | null
+}
+
+function authHeaders(token?: string): Record<string, string> {
+  const value = token ?? getAdminToken()
+  return value ? { Authorization: `Bearer ${value}` } : {}
+}
+
 async function parseError(response: Response): Promise<ApiClientError> {
   try {
     const body = ApiErrorSchema.parse(await response.json())
@@ -31,7 +51,7 @@ async function parseError(response: Response): Promise<ApiClientError> {
       body.error.details,
     )
   } catch {
-    return new ApiClientError(response.status, 'REQUEST_FAILED', '请求失败，请稍后重试')
+    return new ApiClientError(response.status, 'REQUEST_FAILED', 'Request failed')
   }
 }
 
@@ -54,17 +74,24 @@ export async function getConfig(): Promise<PublicConfig> {
   return readJson(response, PublicConfigSchema)
 }
 
-export async function createUrlLink(input: {
-  url: string
-  code?: string
-  interstitial: boolean
-  expiresAt?: string | null
-}): Promise<Link> {
+export async function adminLogin(token: string): Promise<AdminLoginResponse> {
+  const response = await fetch('/api/admin/login', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      ...authHeaders(token),
+    },
+  })
+  return readJson(response, AdminLoginResponseSchema)
+}
+
+export async function createUrlLink(input: CreateUrlLinkOptions): Promise<Link> {
   const response = await fetch('/api/links/url', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...authHeaders(),
     },
     body: JSON.stringify(input),
   })
@@ -73,26 +100,44 @@ export async function createUrlLink(input: {
   return body.link
 }
 
-export async function createFileLink(file: File, options: CreateFileLinkOptions): Promise<Link> {
-  const params = new URLSearchParams()
-  if (options.code) {
-    params.set('code', options.code)
-  }
-  params.set('interstitial', options.interstitial ? '1' : '0')
-  if (options.expiresAt) {
-    params.set('expiresAt', options.expiresAt)
-  }
-
-  const response = await fetch(`/api/links/file?${params.toString()}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': file.type || 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(file.name),
-      Accept: 'application/json',
-    },
-    body: file,
+export async function getAdminLinks(input: {
+  limit: number
+  offset: number
+  query?: string
+}): Promise<AdminLinksResponse> {
+  const params = new URLSearchParams({
+    limit: String(input.limit),
+    offset: String(input.offset),
   })
+  if (input.query) {
+    params.set('q', input.query)
+  }
 
-  const body = await readJson(response, CreateLinkResponseSchema)
-  return body.link
+  const response = await fetch(`/api/admin/links?${params.toString()}`, {
+    headers: { Accept: 'application/json', ...authHeaders() },
+  })
+  return readJson(response, AdminLinksResponseSchema)
+}
+
+export async function deleteAdminLink(code: string): Promise<AdminDeleteResponse> {
+  const response = await fetch(`/api/admin/links/${encodeURIComponent(code)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', ...authHeaders() },
+  })
+  return readJson(response, AdminDeleteResponseSchema)
+}
+
+export async function getAnalytics(input: {
+  days: number
+  code?: string
+}): Promise<AnalyticsResponse> {
+  const params = new URLSearchParams({ days: String(input.days) })
+  if (input.code) {
+    params.set('code', input.code)
+  }
+
+  const response = await fetch(`/api/admin/analytics?${params.toString()}`, {
+    headers: { Accept: 'application/json', ...authHeaders() },
+  })
+  return readJson(response, AnalyticsResponseSchema)
 }

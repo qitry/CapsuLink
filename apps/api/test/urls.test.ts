@@ -2,45 +2,45 @@ import { describe, expect, it } from 'vite-plus/test'
 import { ApiError } from '../src/lib/errors'
 import { isExpired, normalizeExpiresAt, normalizeUrl, titleFromUrl } from '../src/services/urls'
 
-describe('URL validation', () => {
-  it('normalizes http and https URLs', () => {
-    expect(normalizeUrl('https://example.com', 2048)).toBe('https://example.com/')
-    expect(normalizeUrl('http://example.com/a', 2048)).toBe('http://example.com/a')
+describe('URL utilities', () => {
+  it('normalizes http and https links', () => {
+    expect(normalizeUrl(' https://example.com ', 2048)).toBe('https://example.com/')
+    expect(normalizeUrl('http://example.com/path?q=1', 2048)).toBe('http://example.com/path?q=1')
   })
 
-  it('rejects non-http protocols', () => {
-    expect(() => normalizeUrl('javascript:alert(1)', 2048)).toThrow(ApiError)
-    expect(() => normalizeUrl('ftp://example.com', 2048)).toThrow(ApiError)
+  it('rejects unsupported or unsafe links', () => {
+    for (const input of [
+      'javascript:alert(1)',
+      'ftp://example.com',
+      'https://user:pass@example.com',
+      'not a url',
+      '',
+    ]) {
+      expect(() => normalizeUrl(input, 2048)).toThrow(ApiError)
+    }
   })
 
-  it('rejects URLs with credentials', () => {
-    expect(() => normalizeUrl('https://user:pass@example.com', 2048)).toThrow(ApiError)
+  it('enforces the configured maximum URL length', () => {
+    expect(() => normalizeUrl('https://example.com/' + 'a'.repeat(50), 30)).toThrow(ApiError)
   })
 
-  it('extracts a hostname title', () => {
-    expect(titleFromUrl('https://example.com/path')).toBe('example.com')
+  it('derives a title from the hostname', () => {
+    expect(titleFromUrl('https://example.com/a')).toBe('example.com')
+    expect(titleFromUrl('not a url')).toBe('External link')
   })
-})
 
-describe('expiry validation', () => {
-  it('returns null for never', () => {
+  it('normalizes expiry values', () => {
     expect(normalizeExpiresAt(null)).toBeNull()
-    expect(normalizeExpiresAt(undefined)).toBeNull()
-  })
-
-  it('normalizes a future date', () => {
-    const future = new Date(Date.now() + 60_000).toISOString()
-    expect(normalizeExpiresAt(future)).toBe(future)
-  })
-
-  it('rejects past and invalid dates', () => {
+    expect(normalizeExpiresAt('')).toBeNull()
+    expect(normalizeExpiresAt('2030-01-01T00:00:00.000Z')).toBe('2030-01-01T00:00:00.000Z')
+    expect(() => normalizeExpiresAt('not a date')).toThrow(ApiError)
     expect(() => normalizeExpiresAt('2020-01-01T00:00:00.000Z')).toThrow(ApiError)
-    expect(() => normalizeExpiresAt('not-a-date')).toThrow(ApiError)
   })
 
   it('detects expired timestamps', () => {
     expect(isExpired(null)).toBe(false)
     expect(isExpired('2020-01-01T00:00:00.000Z')).toBe(true)
-    expect(isExpired(new Date(Date.now() + 60_000).toISOString())).toBe(false)
+    expect(isExpired('2999-01-01T00:00:00.000Z')).toBe(false)
+    expect(isExpired('not a date')).toBe(false)
   })
 })

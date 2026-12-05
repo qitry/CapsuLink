@@ -1,65 +1,39 @@
-import { getConnInfo } from '@hono/node-server/conninfo'
-import type { Context, MiddlewareHandler } from 'hono'
+import type { MiddlewareHandler } from 'hono'
 import type { AppConfig } from '../env'
 import { ApiError } from '../lib/errors'
 
-interface Bucket {
-  count: number
-  resetAt: number
+function clientIp(context: Parameters<MiddlewareHandler>[0]): string {
+  return (
+    context.req.header('cf-connecting-ip') ??
+    context.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
+    'local'
+  )
 }
 
-const buckets = new Map<string, Bucket>()
-
-function resolveClientIp(context: Context, config: AppConfig): string {
-  if (config.trustProxy) {
-    const forwarded = context.req.header('x-forwarded-for')?.split(',')[0]?.trim()
-    if (forwarded) {
-      return forwarded
-    }
-  }
-
-  try {
-    return getConnInfo(context).remote.address ?? 'unknown'
-  } catch {
-    return 'unknown'
-  }
-}
-
-export function rateLimit(config: AppConfig): MiddlewareHandler {
+export function rateLimit(config: AppConfig, kv: KVNamespace): MiddlewareHandler {
   return async (context, next) => {
     if (!config.rateLimit.enabled) {
       await next()
       return
     }
 
-    const ip = resolveClientIp(context, config)
     const now = Date.now()
-    let bucket = buckets.get(ip)
+    const windowId = Math.floor(now / config.rateLimit.windowMs)
+    const key = `v1:rate:${clientIp(context)}:${windowId}`
+    const current = Number((await kv.get(key)) ?? '0')
 
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = {
-        count: 0,
-        resetAt: now + config.rateLimit.windowMs,
-      }
-      buckets.set(ip, bucket)
-    }
-
-    bucket.count += 1
-
-    if (bucket.count > config.rateLimit.max) {
-      const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))
+    if (Number.isFinite(current) && current >= config.rateLimit.max) {
+      const retryAfter = Math.max(
+        1,
+        Math.ceil((config.rateLimit.windowMs - (now % config.rateLimit.windowMs)) / 1000),
+      )
       context.header('Retry-After', String(retryAfter))
-      throw new ApiError(429, 'RATE_LIMITED', '请求过于频繁，请稍后再试')
+      throw new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please try again later.')
     }
 
-    if (buckets.size > 10_000) {
-      for (const [key, value] of buckets) {
-        if (value.resetAt <= now) {
-          buckets.delete(key)
-        }
-      }
-    }
-
+    await kv.put(key, String(current + 1), {
+      expirationTtl: Math.max(1, Math.ceil(config.rateLimit.windowMs / 1000) + 1),
+    })
     await next()
   }
 }

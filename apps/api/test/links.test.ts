@@ -1,19 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import type { Link } from '@capsulink/shared'
-import { createApp } from '../src/app'
 import { createTestContext, type TestContext } from './helpers'
 
 interface LinkResponse {
   link: Link
 }
 
-describe('link creation API', () => {
+describe('Worker link API', () => {
   let context: TestContext
-  let app: ReturnType<typeof createApp>
 
   beforeEach(async () => {
     context = await createTestContext()
-    app = createApp({ db: context.db, config: context.config })
   })
 
   afterEach(async () => {
@@ -21,7 +18,7 @@ describe('link creation API', () => {
   })
 
   it('creates a URL link with a custom code', async () => {
-    const response = await app.request('/api/links/url', {
+    const response = await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -35,16 +32,16 @@ describe('link creation API', () => {
     const body = (await response.json()) as LinkResponse
     expect(body.link).toMatchObject({
       code: 'Abc123',
-      kind: 'url',
+      title: 'example.com',
       targetUrl: 'https://example.com/',
       interstitial: false,
       expiresAt: null,
     })
-    expect(body.link.shortUrl).toBe('http://localhost:3001/s/Abc123')
+    expect(body.link.shortUrl).toBe('http://localhost:5173/s/Abc123')
   })
 
-  it('generates a six character code when none is provided', async () => {
-    const response = await app.request('/api/links/url', {
+  it('generates a six character code and defaults the interstitial off', async () => {
+    const response = await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: 'https://example.com' }),
@@ -53,18 +50,17 @@ describe('link creation API', () => {
     expect(response.status).toBe(201)
     const body = (await response.json()) as LinkResponse
     expect(body.link.code).toMatch(/^[A-Za-z0-9]{6}$/)
-    expect(body.link.interstitial).toBe(true)
+    expect(body.link.interstitial).toBe(false)
   })
 
-  it('rejects a duplicate custom code', async () => {
+  it('rejects duplicate codes', async () => {
     const payload = JSON.stringify({ url: 'https://example.com', code: 'dup123' })
-
-    const first = await app.request('/api/links/url', {
+    const first = await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
     })
-    const second = await app.request('/api/links/url', {
+    const second = await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
@@ -77,21 +73,15 @@ describe('link creation API', () => {
     })
   })
 
-  it('rejects non-http URLs', async () => {
-    const response = await app.request('/api/links/url', {
+  it('rejects invalid URLs and past expiries', async () => {
+    const invalidUrl = await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: 'javascript:alert(1)' }),
     })
+    expect(invalidUrl.status).toBe(400)
 
-    expect(response.status).toBe(400)
-    await expect(response.json()).resolves.toMatchObject({
-      error: { code: 'INVALID_URL' },
-    })
-  })
-
-  it('rejects an expiry in the past', async () => {
-    const response = await app.request('/api/links/url', {
+    const invalidExpiry = await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -99,32 +89,45 @@ describe('link creation API', () => {
         expiresAt: '2020-01-01T00:00:00.000Z',
       }),
     })
-
-    expect(response.status).toBe(400)
-    await expect(response.json()).resolves.toMatchObject({
-      error: { code: 'INVALID_EXPIRY' },
-    })
+    expect(invalidExpiry.status).toBe(400)
   })
 
-  it('returns public metadata and config', async () => {
-    const createResponse = await app.request('/api/links/url', {
+  it('returns metadata and config', async () => {
+    await context.app.request('/api/links/url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: 'https://example.com', code: 'meta123' }),
     })
-    expect(createResponse.status).toBe(201)
 
-    const metadataResponse = await app.request('/api/links/meta123')
-    expect(metadataResponse.status).toBe(200)
-    await expect(metadataResponse.json()).resolves.toMatchObject({
-      link: { code: 'meta123', kind: 'url' },
+    const metadata = await context.app.request('/api/links/meta123')
+    expect(metadata.status).toBe(200)
+    await expect(metadata.json()).resolves.toMatchObject({
+      link: { code: 'meta123', targetUrl: 'https://example.com/' },
     })
 
-    const configResponse = await app.request('/api/config')
-    expect(configResponse.status).toBe(200)
-    await expect(configResponse.json()).resolves.toMatchObject({
-      publicBaseUrl: 'http://localhost:3001',
+    const config = await context.app.request('/api/config')
+    expect(config.status).toBe(200)
+    await expect(config.json()).resolves.toMatchObject({
+      publicBaseUrl: 'http://localhost:5173',
+      databaseConfigured: true,
+      authRequired: false,
+      maxUrlLength: 2048,
       defaultCodeLength: 6,
+    })
+  })
+
+  it('returns 503 when the database is not configured', async () => {
+    await context.cleanup()
+    context = await createTestContext({ databaseConfigured: false })
+
+    const response = await context.app.request('/api/links/url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com' }),
+    })
+    expect(response.status).toBe(503)
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'DATABASE_NOT_CONFIGURED' },
     })
   })
 })

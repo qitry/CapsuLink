@@ -1,5 +1,6 @@
 <script setup vapor lang="ts">
 import type { ToastMessage } from '../composables/useToast'
+import { useI18n } from '../composables/useI18n'
 
 defineProps<{
   toasts: ToastMessage[]
@@ -8,6 +9,8 @@ defineProps<{
 const emit = defineEmits<{
   dismiss: [id: number]
 }>()
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -19,59 +22,22 @@ const emit = defineEmits<{
     <div
       v-for="toast in toasts"
       :key="toast.id"
-      class="toast-enter pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-2xl border px-4 py-3 shadow-lg"
-      :class="
-        toast.type === 'success'
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-          : 'border-amber-200 bg-amber-50 text-amber-900'
-      "
+      class="toast-enter pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-neutral-900 shadow-lg"
       role="status"
     >
-      <span
-        class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-      >
-        <svg
-          v-if="toast.type === 'success'"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          class="h-4 w-4"
-          aria-hidden="true"
-        >
-          <path d="m5 12 4 4L19 6" />
-        </svg>
-        <svg
-          v-else
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          class="h-4 w-4"
-          aria-hidden="true"
-        >
-          <path d="M12 8v5" />
-          <path d="M12 17h.01" />
-          <circle cx="12" cy="12" r="9" />
-        </svg>
-      </span>
+      <i
+        :class="toast.type === 'success' ? 'hm-confirm' : 'hm-fail'"
+        class="mt-0.5 text-base text-neutral-700"
+        aria-hidden="true"
+      ></i>
       <p class="min-w-0 flex-1 text-sm leading-6">{{ toast.message }}</p>
       <button
         type="button"
-        class="shrink-0 rounded-full p-1 text-current/60 transition hover:bg-black/5 hover:text-current"
-        aria-label="关闭提示"
+        class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+        :aria-label="t('toast.close')"
         @click="emit('dismiss', toast.id)"
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          class="h-4 w-4"
-          aria-hidden="true"
-        >
-          <path d="m6 6 12 12M18 6 6 18" />
-        </svg>
+        <i class="hm-close text-sm" aria-hidden="true"></i>
       </button>
     </div>
   </div>

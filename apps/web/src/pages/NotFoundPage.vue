@@ -1,18 +1,23 @@
 <script setup vapor lang="ts">
 import { RouterLink } from 'vue-router/experimental/vapor'
+import { useI18n } from '../composables/useI18n'
+
+const { t } = useI18n()
 </script>
 
 <template>
   <section class="grid min-h-[50vh] place-items-center text-center">
     <div>
-      <p class="text-sm font-medium uppercase tracking-[0.2em] text-stone-400">404</p>
-      <h1 class="mt-4 text-3xl font-semibold tracking-tight text-stone-900">这里没有胶囊</h1>
-      <p class="mt-3 text-sm text-stone-500">你访问的页面不存在，或者已经被移动。</p>
+      <p class="text-xs font-medium tracking-[0.18em] text-neutral-500">404</p>
+      <h1 class="mt-3 text-2xl font-semibold tracking-tight text-neutral-950">
+        {{ t('page.notFoundTitle') }}
+      </h1>
+      <p class="mt-2 text-sm text-neutral-600">{{ t('page.notFoundBody') }}</p>
       <RouterLink
         to="/"
-        class="mt-8 inline-flex rounded-full bg-stone-900 px-5 py-2.5 text-sm font-medium text-stone-50 transition hover:bg-stone-700"
+        class="mt-6 inline-flex h-9 items-center justify-center rounded-md bg-neutral-950 px-4 text-xs font-semibold text-white transition hover:bg-neutral-800"
       >
-        返回首页
+        {{ t('page.backHome') }}
       </RouterLink>
     </div>
   </section>

@@ -1,24 +1,25 @@
-import { serveStatic } from '@hono/node-server/serve-static'
 import type { Client } from '@libsql/client'
-import { APP_NAME } from '@capsulink/shared'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
-import type { AppConfig } from './env'
+import type { AppConfig, Bindings } from './env'
 import { errorHandler } from './middleware/error'
-import { configRoute } from './routes/config'
-import { healthRoute } from './routes/health'
+import { adminRoute } from './routes/admin'
+import { configRoute, healthRoute } from './routes/config'
 import { linksRoute } from './routes/links'
 import { shortLinksRoute } from './routes/shortlinks'
+import type { LinkCache } from './services/cache'
 
 export interface AppDependencies {
-  db: Client
+  db: Client | null
   config: AppConfig
+  cache: LinkCache
+  kv: KVNamespace
 }
 
-export function createApp({ db, config }: AppDependencies) {
-  const app = new Hono()
+export function createApp({ db, config, cache, kv }: AppDependencies) {
+  const app = new Hono<{ Bindings: Bindings }>()
 
   app.use('*', logger())
   app.use(
@@ -32,47 +33,39 @@ export function createApp({ db, config }: AppDependencies) {
   app.use(
     '/api/*',
     cors({
-      origin: config.corsOrigins,
-      allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'X-File-Name'],
+      origin: config.corsOrigins.length > 0 ? config.corsOrigins : [config.publicBaseUrl],
+      allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],
       maxAge: 86400,
     }),
   )
 
   app.onError(errorHandler)
 
-  if (config.nodeEnv !== 'production') {
-    app.get('/', (context) => context.json({ name: APP_NAME, status: 'ok' }))
-  }
-
   app.route('/api/health', healthRoute(db))
   app.route('/api/config', configRoute(config))
-  app.route('/api/links', linksRoute(db, config))
-  app.route('/s', shortLinksRoute(db, config))
+  app.route('/api/links', linksRoute(db, config, cache, kv))
+  app.route('/api/admin', adminRoute(db, config, cache, kv))
+  app.route('/s', shortLinksRoute(db, cache))
 
   app.all('/api/*', (context) =>
     context.json(
       {
         error: {
           code: 'NOT_FOUND',
-          message: '接口不存在',
+          message: 'API route not found',
         },
       },
       404,
     ),
   )
 
-  if (config.nodeEnv === 'production') {
-    app.use('/*', serveStatic({ root: './web' }))
-    app.get('*', serveStatic({ path: './web/index.html' }))
-  }
-
   app.notFound((context) =>
     context.json(
       {
         error: {
           code: 'NOT_FOUND',
-          message: '接口不存在',
+          message: 'Not found',
         },
       },
       404,

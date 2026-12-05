@@ -1,34 +1,29 @@
-import { serve } from '@hono/node-server'
 import { createApp } from './app'
-import { createDb } from './db/client'
-import { runMigrations } from './db/migrate'
-import { env, toAppConfig } from './env'
-import { ensureStorageDirs } from './services/storage'
+import { getDb } from './db/client'
+import { readConfig, type Bindings } from './env'
+import { KvLinkCache } from './services/cache'
 
-const config = toAppConfig(env)
-const db = createDb()
+export default {
+  async fetch(request: Request, env: Bindings, ctx: ExecutionContext): Promise<Response> {
+    const config = readConfig(env, new URL(request.url).origin)
+    const db = getDb(config)
+    const cache = new KvLinkCache(env.CACHE)
+    const app = createApp({ db, config, cache, kv: env.CACHE })
 
-await ensureStorageDirs(config)
-await runMigrations(db)
+    const url = new URL(request.url)
+    const isAppRoute = url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/')
 
-const app = createApp({ db, config })
+    if (!isAppRoute && env.ASSETS) {
+      const asset = await env.ASSETS.fetch(request)
+      if (asset.status !== 404) {
+        return asset
+      }
+      if (request.method === 'GET' && request.headers.get('accept')?.includes('text/html')) {
+        return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request))
+      }
+      return asset
+    }
 
-const server = serve(
-  {
-    fetch: app.fetch,
-    hostname: env.HOST,
-    port: env.PORT,
+    return app.fetch(request, env, ctx)
   },
-  (info) => {
-    console.warn(`CapsuLink API listening on http://${env.HOST}:${info.port}`)
-    console.warn(`Public base URL: ${config.publicBaseUrl}`)
-  },
-)
-
-const shutdown = () => {
-  server.close()
-  db.close()
 }
-
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)

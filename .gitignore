@@ -5,8 +5,13 @@ coverage/
 .env
 .env.*
 !.env.example
+.dev.vars
+.wrangler/
 data/
 apps/api/data/
 *.log
 .DS_Store
 *.local
+
+# Local editor backups
+*.bak

@@ -1,102 +1,75 @@
-import { join, resolve } from 'node:path'
-import { z } from 'zod'
-
-const BooleanStringSchema = z.enum(['0', '1', 'true', 'false'])
-const booleanDefault = (value: '0' | '1') =>
-  BooleanStringSchema.default(value).transform((input) => input === '1' || input === 'true')
-
-const EnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  HOST: z.string().default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  LIBSQL_URL: z.string().min(1).default('file:./data/capsulink.db'),
-  LIBSQL_AUTH_TOKEN: z
-    .string()
-    .optional()
-    .transform((value) => value?.trim() || undefined),
-  LIBSQL_SYNC_URL: z
-    .string()
-    .optional()
-    .transform((value) => value?.trim() || undefined),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  PUBLIC_BASE_URL: z
-    .string()
-    .url()
-    .default('http://localhost:5173')
-    .transform((value) => value.replace(/\/+$/, '')),
-  DATA_DIR: z.string().min(1).default('./data'),
-  UPLOAD_DIR: z
-    .string()
-    .optional()
-    .transform((value) => value?.trim() || undefined),
-  MAX_UPLOAD_BYTES: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(100 * 1024 * 1024),
-  MAX_URL_LENGTH: z.coerce.number().int().positive().default(2048),
-  DEFAULT_CODE_LENGTH: z.coerce.number().int().min(4).max(32).default(6),
-  HTML_PREVIEW_ALLOW_SCRIPTS: booleanDefault('0'),
-  RATE_LIMIT_ENABLED: booleanDefault('1'),
-  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
-  TRUST_PROXY: booleanDefault('0'),
-})
-
-export type Env = z.infer<typeof EnvSchema>
+export interface Bindings {
+  CACHE: KVNamespace
+  ASSETS: Fetcher
+  LIBSQL_URL?: string
+  LIBSQL_AUTH_TOKEN?: string
+  ADMIN_TOKEN?: string
+  PUBLIC_BASE_URL?: string
+  CORS_ORIGIN?: string
+  MAX_URL_LENGTH?: string
+  DEFAULT_CODE_LENGTH?: string
+  RATE_LIMIT_ENABLED?: string
+  RATE_LIMIT_WINDOW_MS?: string
+  RATE_LIMIT_MAX?: string
+}
 
 export interface AppConfig {
-  nodeEnv: Env['NODE_ENV']
   publicBaseUrl: string
   corsOrigins: string[]
-  dataDir: string
-  uploadDir: string
-  tmpDir: string
-  maxUploadBytes: number
+  databaseUrl: string
+  databaseAuthToken: string | undefined
+  databaseConfigured: boolean
+  adminToken: string | undefined
+  authRequired: boolean
   maxUrlLength: number
   defaultCodeLength: number
-  htmlScriptsEnabled: boolean
   rateLimit: {
     enabled: boolean
     windowMs: number
     max: number
   }
-  trustProxy: boolean
 }
 
-export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const parsed = EnvSchema.safeParse(source)
-  if (!parsed.success) {
-    console.error('Invalid environment configuration', parsed.error.issues)
-    throw new Error('Invalid environment configuration')
+function toBoolean(value: string | undefined, fallback = false): boolean {
+  if (value === undefined) {
+    return fallback
   }
-  return parsed.data
+  return value === '1' || value === 'true'
 }
 
-export function toAppConfig(input: Env): AppConfig {
-  const dataDir = resolve(input.DATA_DIR)
-  const uploadDir = input.UPLOAD_DIR ? resolve(input.UPLOAD_DIR) : join(dataDir, 'uploads')
+function toNumber(value: string | undefined, fallback: number): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function normalizeBaseUrl(value: string | undefined, fallback?: string): string {
+  return (value?.trim() || fallback || 'http://localhost:5173').replace(/\/+$/, '')
+}
+
+export function readConfig(env: Bindings, fallbackBaseUrl?: string): AppConfig {
+  const publicBaseUrl = normalizeBaseUrl(env.PUBLIC_BASE_URL, fallbackBaseUrl)
+  const databaseUrl = env.LIBSQL_URL?.trim() ?? ''
+  const databaseAuthToken = env.LIBSQL_AUTH_TOKEN?.trim() || undefined
+  const adminToken = env.ADMIN_TOKEN?.trim() || undefined
+  const corsOrigins = (env.CORS_ORIGIN ?? publicBaseUrl)
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
 
   return {
-    nodeEnv: input.NODE_ENV,
-    publicBaseUrl: input.PUBLIC_BASE_URL,
-    corsOrigins: input.CORS_ORIGIN.split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-    dataDir,
-    uploadDir,
-    tmpDir: join(dataDir, 'tmp'),
-    maxUploadBytes: input.MAX_UPLOAD_BYTES,
-    maxUrlLength: input.MAX_URL_LENGTH,
-    defaultCodeLength: input.DEFAULT_CODE_LENGTH,
-    htmlScriptsEnabled: input.HTML_PREVIEW_ALLOW_SCRIPTS,
+    publicBaseUrl,
+    corsOrigins,
+    databaseUrl,
+    databaseAuthToken,
+    databaseConfigured: Boolean(databaseUrl),
+    adminToken,
+    authRequired: Boolean(adminToken),
+    maxUrlLength: toNumber(env.MAX_URL_LENGTH, 2048),
+    defaultCodeLength: toNumber(env.DEFAULT_CODE_LENGTH, 6),
     rateLimit: {
-      enabled: input.RATE_LIMIT_ENABLED,
-      windowMs: input.RATE_LIMIT_WINDOW_MS,
-      max: input.RATE_LIMIT_MAX,
+      enabled: toBoolean(env.RATE_LIMIT_ENABLED, true),
+      windowMs: toNumber(env.RATE_LIMIT_WINDOW_MS, 60_000),
+      max: toNumber(env.RATE_LIMIT_MAX, 30),
     },
-    trustProxy: input.TRUST_PROXY,
   }
 }
-
-export const env = readEnv()

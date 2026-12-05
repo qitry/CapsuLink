@@ -1,0 +1,13 @@
+# Turso database. Both values are required.
+# Get them with:
+#   turso db show capsulink --url
+#   turso db tokens create capsulink
+LIBSQL_URL=libsql://your-database.turso.io
+LIBSQL_AUTH_TOKEN=replace-me
+
+# Optional. When set, creating links and the admin dashboard require this token.
+ADMIN_TOKEN=
+
+# Optional. Leave blank on Cloudflare to use the deployed Worker origin.
+# For local development use http://localhost:5173.
+PUBLIC_BASE_URL=

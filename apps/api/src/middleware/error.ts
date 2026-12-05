@@ -26,7 +26,7 @@ export const errorHandler: ErrorHandler = (error, context) => {
       {
         error: {
           code: 'VALIDATION_ERROR',
-          message: '请求参数不合法',
+          message: 'Invalid request',
           details: error.issues,
         },
       },
@@ -34,12 +34,12 @@ export const errorHandler: ErrorHandler = (error, context) => {
     )
   }
 
-  console.error('Unhandled API error', error)
+  console.error('Unhandled Worker error', error)
   return context.json(
     {
       error: {
         code: 'INTERNAL_ERROR',
-        message: '服务器内部错误',
+        message: 'Internal server error',
       },
     },
     500,

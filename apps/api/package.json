@@ -1,30 +1,29 @@
 {
   "name": "@capsulink/api",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vpx --watch src/index.ts",
-    "build": "vp pack",
-    "start": "node dist/index.mjs",
+    "dev": "wrangler dev --port 8787",
+    "dev:mock": "vpx scripts/dev-mock.ts",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "deploy": "wrangler deploy",
     "test": "vp test",
     "db:migrate": "vpx scripts/migrate.ts",
-    "cleanup": "vpx scripts/cleanup.ts"
+    "cleanup": "vpx scripts/cleanup.ts",
+    "types": "wrangler types"
   },
   "dependencies": {
     "@capsulink/shared": "workspace:*",
-    "@hono/node-server": "catalog:",
-    "@hono/zod-validator": "catalog:",
     "@libsql/client": "catalog:",
-    "file-type": "catalog:",
     "hono": "catalog:",
-    "mime-types": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/mime-types": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
   }
 }

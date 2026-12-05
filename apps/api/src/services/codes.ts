@@ -1,5 +1,3 @@
-import { randomInt } from 'node:crypto'
-import type { Client } from '@libsql/client'
 import {
   DEFAULT_CODE_LENGTH,
   MAX_CODE_LENGTH,
@@ -7,19 +5,30 @@ import {
   SHORT_CODE_ALPHABET,
   ShortCodeSchema,
 } from '@capsulink/shared'
+import type { Client } from '@libsql/client'
 import { codeExists } from '../db/links'
 import { ApiError } from '../lib/errors'
 
 export function generateCode(length = DEFAULT_CODE_LENGTH): string {
   const safeLength = Math.min(Math.max(length, MIN_CODE_LENGTH), MAX_CODE_LENGTH)
+  const limit = 256 - (256 % SHORT_CODE_ALPHABET.length)
+  const bytes = new Uint8Array(safeLength * 2)
   let code = ''
 
-  for (let index = 0; index < safeLength; index += 1) {
-    const char = SHORT_CODE_ALPHABET[randomInt(0, SHORT_CODE_ALPHABET.length)]
-    if (!char) {
-      throw new ApiError(500, 'CODE_GENERATION_FAILED', '短码生成失败，请重试')
+  while (code.length < safeLength) {
+    crypto.getRandomValues(bytes)
+    for (const byte of bytes) {
+      if (byte >= limit) {
+        continue
+      }
+      const char = SHORT_CODE_ALPHABET[byte % SHORT_CODE_ALPHABET.length]
+      if (char) {
+        code += char
+      }
+      if (code.length === safeLength) {
+        break
+      }
     }
-    code += char
   }
 
   return code
@@ -33,7 +42,7 @@ export function normalizeCode(input?: string | null): string | undefined {
 
   const parsed = ShortCodeSchema.safeParse(value)
   if (!parsed.success) {
-    throw new ApiError(400, 'INVALID_CODE', parsed.error.issues[0]?.message ?? '短码格式不正确')
+    throw new ApiError(400, 'INVALID_CODE', parsed.error.issues[0]?.message ?? 'Invalid short code')
   }
 
   return parsed.data
@@ -50,7 +59,7 @@ export async function generateUniqueCode(
     }
   }
 
-  throw new ApiError(500, 'CODE_GENERATION_FAILED', '短码生成失败，请重试')
+  throw new ApiError(500, 'CODE_GENERATION_FAILED', 'Could not generate a unique code')
 }
 
 export function isUniqueConstraintError(error: unknown): boolean {

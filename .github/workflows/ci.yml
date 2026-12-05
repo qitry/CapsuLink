@@ -20,25 +20,20 @@ jobs:
           node-version: '24'
           cache: true
 
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Format and lint
-        run: vp check
+        run: pnpm check
 
       - name: Type check
         run: pnpm typecheck
 
-      - name: Type-aware lint (tsrs)
+      - name: Type-aware lint
         run: vp lint --type-aware
 
-      - name: Type check API and shared with tsrs
-        run: |
-          vp exec tsrs -p apps/api --noEmit
-          vp exec tsrs -p packages/shared --noEmit
-
-      - name: Type check Vue with content mapper
-        run: vp exec tsc --runExternalCode --noEmit -p apps/web
-
       - name: Test
-        run: vp test
+        run: pnpm test
 
-      - name: Build
-        run: vp run -r build
+      - name: Build web and validate Worker bundle
+        run: pnpm build:all

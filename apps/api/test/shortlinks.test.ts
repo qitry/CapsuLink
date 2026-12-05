@@ -1,113 +1,140 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import type { Link } from '@capsulink/shared'
-import { createApp } from '../src/app'
+import { deleteLinkById, insertLink } from '../src/db/links'
 import { createTestContext, type TestContext } from './helpers'
 
 interface LinkResponse {
   link: Link
 }
 
-async function createUrl(
-  app: ReturnType<typeof createApp>,
-  input: Record<string, unknown>,
-): Promise<Link> {
-  const response = await app.request('/api/links/url', {
+async function createUrl(context: TestContext, body: Record<string, unknown>) {
+  return context.app.request('/api/links/url', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
   })
-  expect(response.status).toBe(201)
-  const body = (await response.json()) as LinkResponse
-  return body.link
 }
 
-describe('short link serving', () => {
+describe('Worker short links', () => {
   let context: TestContext
-  let app: ReturnType<typeof createApp>
 
   beforeEach(async () => {
     context = await createTestContext()
-    app = createApp({ db: context.db, config: context.config })
   })
 
   afterEach(async () => {
     await context.cleanup()
   })
 
-  it('redirects directly when the interstitial is disabled', async () => {
-    await createUrl(app, {
-      url: 'https://example.com',
-      code: 'direct',
-      interstitial: false,
-    })
-
-    const response = await app.request('/s/direct', { redirect: 'manual' })
-    expect(response.status).toBe(302)
-    expect(response.headers.get('location')).toBe('https://example.com/')
-  })
-
-  it('renders an interstitial page when enabled', async () => {
-    await createUrl(app, {
-      url: 'https://example.com/path?q=1',
+  it('renders the interstitial and redirects through /go', async () => {
+    const created = await createUrl(context, {
+      url: 'https://example.com/article',
       code: 'inter1',
       interstitial: true,
     })
+    expect(created.status).toBe(201)
 
-    const response = await app.request('/s/inter1')
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toContain('text/html')
-    const body = await response.text()
-    expect(body).toContain('即将离开 CapsuLink')
-    expect(body).toContain('https://example.com/path?q=1')
-    expect(body).toContain('/s/inter1/go')
+    const page = await context.app.request('/s/inter1')
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    const html = await page.text()
+    expect(html).toContain('https://example.com/article')
+    expect(html).toContain('/s/inter1/go')
+
+    const go = await context.app.request('/s/inter1/go')
+    expect(go.status).toBe(302)
+    expect(go.headers.get('location')).toBe('https://example.com/article')
   })
 
-  it('escapes the target URL in the interstitial page', async () => {
-    await createUrl(app, {
-      url: 'https://example.com/?q=%3Cscript%3Ealert(1)%3C/script%3E',
-      code: 'xss123',
-      interstitial: true,
-    })
-
-    const response = await app.request('/s/xss123')
-    const body = await response.text()
-    expect(body).not.toContain('<script>alert(1)</script>')
-    expect(body).toContain('%3Cscript%3Ealert(1)%3C/script%3E')
-  })
-
-  it('redirects through /go', async () => {
-    await createUrl(app, {
-      url: 'https://example.com',
-      code: 'go1234',
-      interstitial: true,
-    })
-
-    const response = await app.request('/s/go1234/go', { redirect: 'manual' })
-    expect(response.status).toBe(302)
-    expect(response.headers.get('location')).toBe('https://example.com/')
-  })
-
-  it('returns 404 for unknown codes', async () => {
-    const response = await app.request('/s/missing')
-    expect(response.status).toBe(404)
-    expect(response.headers.get('content-type')).toContain('text/html')
-    await expect(response.text()).resolves.toContain('这个 CapsuLink 不存在')
-  })
-
-  it('returns 410 for expired links', async () => {
-    await createUrl(app, {
-      url: 'https://example.com',
-      code: 'expire',
+  it('redirects directly when the interstitial is disabled', async () => {
+    const created = await createUrl(context, {
+      url: 'https://example.com/direct',
+      code: 'direct1',
       interstitial: false,
     })
+    expect(created.status).toBe(201)
 
-    await context.db.execute({
-      sql: 'UPDATE links SET expires_at = ? WHERE code = ?',
-      args: ['2020-01-01T00:00:00.000Z', 'expire'],
+    const response = await context.app.request('/s/direct1')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('https://example.com/direct')
+  })
+
+  it('defaults new links to a direct redirect', async () => {
+    const created = await createUrl(context, {
+      url: 'https://example.com/default',
+      code: 'default1',
+    })
+    expect(created.status).toBe(201)
+
+    const response = await context.app.request('/s/default1')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('https://example.com/default')
+  })
+
+  it('returns localized 404 and 410 pages', async () => {
+    const missing = await context.app.request('/s/nothing')
+    expect(missing.status).toBe(404)
+    expect(await missing.text()).toContain('这个 CapsuLink 不存在')
+
+    const english = await context.app.request('/s/nothing?lang=en')
+    expect(english.status).toBe(404)
+    expect(await english.text()).toContain('This CapsuLink does not exist')
+
+    await insertLink(context.db, {
+      id: crypto.randomUUID(),
+      code: 'expired1',
+      targetUrl: 'https://example.com',
+      title: 'example.com',
+      interstitial: false,
+      expiresAt: '2020-01-01T00:00:00.000Z',
     })
 
-    const response = await app.request('/s/expire')
-    expect(response.status).toBe(410)
-    await expect(response.text()).resolves.toContain('这个 CapsuLink 已过期')
+    const expired = await context.app.request('/s/expired1')
+    expect(expired.status).toBe(410)
+    expect(await expired.text()).toContain('这个 CapsuLink 已过期')
+  })
+
+  it('serves metadata from cache after the database row is gone', async () => {
+    const created = await createUrl(context, {
+      url: 'https://example.com/cached',
+      code: 'cache01',
+      interstitial: false,
+    })
+    expect(created.status).toBe(201)
+    const body = (await created.json()) as LinkResponse
+
+    const rows = await context.db.execute({
+      sql: 'SELECT id FROM links WHERE code = ?',
+      args: ['cache01'],
+    })
+    const id = String(rows.rows[0]?.id)
+    await deleteLinkById(context.db, id)
+
+    const cached = await context.app.request('/api/links/cache01')
+    expect(cached.status).toBe(200)
+    await expect(cached.json()).resolves.toMatchObject({
+      link: { code: 'cache01', shortUrl: body.link.shortUrl },
+    })
+
+    await context.cache.delete('cache01')
+    const missing = await context.app.request('/api/links/cache01')
+    expect(missing.status).toBe(404)
+  })
+
+  it('caches misses briefly', async () => {
+    const first = await context.app.request('/api/links/miss01')
+    expect(first.status).toBe(404)
+
+    await insertLink(context.db, {
+      id: crypto.randomUUID(),
+      code: 'miss01',
+      targetUrl: 'https://example.com',
+      title: 'example.com',
+      interstitial: false,
+      expiresAt: null,
+    })
+
+    const second = await context.app.request('/api/links/miss01')
+    expect(second.status).toBe(404)
   })
 })

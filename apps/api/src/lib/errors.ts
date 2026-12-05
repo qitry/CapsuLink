@@ -1,4 +1,4 @@
-export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 410 | 413 | 415 | 429 | 500
+export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 500 | 502 | 503
 
 export class ApiError extends Error {
   readonly status: ApiStatus
@@ -12,16 +12,4 @@ export class ApiError extends Error {
     this.code = code
     this.details = details
   }
-}
-
-export class FileTooLargeError extends ApiError {
-  constructor(limitBytes: number) {
-    super(413, 'FILE_TOO_LARGE', `文件不能超过 ${formatMegabytes(limitBytes)}`)
-    this.name = 'FileTooLargeError'
-  }
-}
-
-function formatMegabytes(bytes: number): string {
-  const megabytes = bytes / (1024 * 1024)
-  return `${Number.isInteger(megabytes) ? megabytes : megabytes.toFixed(1)} MB`
 }

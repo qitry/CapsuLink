@@ -1,56 +1,31 @@
-import { readdir, rm, stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import {
-  countLinksForFile,
-  deleteFileById,
-  deleteLinkById,
-  findExpiredLinks,
-  findOrphanFiles,
-} from '../src/db/links'
-import { createDb } from '../src/db/client'
-import { env, toAppConfig } from '../src/env'
-import { ensureStorageDirs, removeStoredFile } from '../src/services/storage'
-
-const config = toAppConfig(env)
-const db = createDb()
+import { loadEnvFile } from 'node:process'
+import { createClient } from '@libsql/client/web'
+import { deleteAccessesByLinkId } from '../src/db/analytics'
+import { deleteLinkById, findExpiredLinks } from '../src/db/links'
 
 try {
-  await ensureStorageDirs(config)
+  loadEnvFile('.dev.vars')
+} catch {
+  // .dev.vars is optional when the environment is already populated.
+}
 
+const url = process.env.LIBSQL_URL?.trim()
+const authToken = process.env.LIBSQL_AUTH_TOKEN?.trim() || undefined
+
+if (!url) {
+  console.error('LIBSQL_URL is required. Set it in .dev.vars or the environment.')
+  process.exit(1)
+}
+
+const db = createClient(authToken ? { url, authToken } : { url })
+
+try {
   const expired = await findExpiredLinks(db, new Date().toISOString())
-
   for (const link of expired) {
+    await deleteAccessesByLinkId(db, link.id)
     await deleteLinkById(db, link.id)
   }
-
-  let deletedFiles = 0
-  const orphanFiles = await findOrphanFiles(db)
-
-  for (const file of orphanFiles) {
-    if ((await countLinksForFile(db, file.id)) > 0) {
-      continue
-    }
-    await removeStoredFile(config, file.storageKey)
-    await deleteFileById(db, file.id)
-    deletedFiles += 1
-  }
-
-  let deletedTempFiles = 0
-  const tempEntries = await readdir(config.tmpDir).catch(() => [])
-  const cutoff = Date.now() - 24 * 60 * 60 * 1000
-
-  for (const entry of tempEntries) {
-    const path = join(config.tmpDir, entry)
-    const info = await stat(path).catch(() => null)
-    if (info?.isFile() && info.mtimeMs < cutoff) {
-      await rm(path, { force: true })
-      deletedTempFiles += 1
-    }
-  }
-
-  console.warn(
-    `Cleanup complete: ${expired.length} expired links, ${deletedFiles} files, ${deletedTempFiles} temp files.`,
-  )
+  console.warn(`Cleanup complete: ${expired.length} expired links.`)
 } finally {
   db.close()
 }

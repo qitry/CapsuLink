@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 import { computed } from 'vue'
-import { COPY } from '../lib/copy'
+import { useI18n } from '../composables/useI18n'
 
 const props = withDefaults(
   defineProps<{
@@ -17,6 +17,7 @@ const emit = defineEmits<{
   'capsushare:create': []
 }>()
 
+const { t } = useI18n()
 const isDisabled = computed(() => props.loading || props.disabled)
 
 function handleClick() {
@@ -31,14 +32,14 @@ function handleClick() {
   <div class="inline-flex flex-col items-start gap-2">
     <button
       type="button"
-      class="inline-flex min-w-[10rem] items-center justify-center rounded-[999px] bg-stone-900 px-7 py-3 text-sm font-semibold text-stone-50 shadow-sm transition hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+      class="inline-flex h-11 min-w-[10rem] items-center justify-center whitespace-nowrap rounded-md bg-neutral-950 px-6 text-sm font-semibold text-white transition hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 disabled:cursor-not-allowed disabled:opacity-50"
       :disabled="isDisabled"
       :aria-busy="loading"
-      :title="COPY.shareHint"
+      :title="t('form.shareHint')"
       @click="handleClick"
     >
-      {{ loading ? COPY.sharing : COPY.share }}
+      {{ loading ? t('form.sharing') : t('form.share') }}
     </button>
-    <span class="text-xs text-stone-500">{{ COPY.shareSubtext }}</span>
+    <span class="text-xs text-neutral-500">{{ t('form.shareSubtext') }}</span>
   </div>
 </template>

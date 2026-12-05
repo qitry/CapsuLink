@@ -1,11 +1,18 @@
 {
   "name": "capsulink",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vp run -r --parallel dev",
-    "build": "vp run -r build",
+    "dev": "pnpm build:web && pnpm -r --parallel --filter @capsulink/api --filter @capsulink/web run dev",
+    "dev:mock": "pnpm build:web && pnpm -r --parallel --filter @capsulink/api --filter @capsulink/web run dev:mock",
+    "dev:web": "pnpm --filter @capsulink/web dev",
+    "dev:api": "pnpm --filter @capsulink/api dev",
+    "build": "pnpm build:web",
+    "build:all": "pnpm build:web && pnpm build:api",
+    "build:web": "pnpm --filter @capsulink/web build",
+    "build:api": "pnpm --filter @capsulink/api build",
+    "deploy": "pnpm --filter @capsulink/api exec wrangler deploy --config ../../wrangler.jsonc",
     "check": "vp check",
     "check:full": "vp check && pnpm typecheck:tsrs:local",
     "typecheck": "pnpm typecheck:shared && pnpm typecheck:api && pnpm typecheck:web",
@@ -29,5 +36,21 @@
   "engines": {
     "node": ">=24.11.0"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.26.0",
+  "cloudflare": {
+    "bindings": {
+      "LIBSQL_URL": {
+        "description": "Turso database URL. Create a free database at https://turso.tech, then paste the value from `turso db show <database> --url`."
+      },
+      "LIBSQL_AUTH_TOKEN": {
+        "description": "Turso database token from `turso db tokens create <database>`."
+      },
+      "ADMIN_TOKEN": {
+        "description": "Optional. Protects the admin dashboard and link creation. Leave empty to keep the dashboard open."
+      },
+      "PUBLIC_BASE_URL": {
+        "description": "Optional. Leave empty on Cloudflare to use the deployed Worker origin. For local development use `http://localhost:5173`."
+      }
+    }
+  }
 }
