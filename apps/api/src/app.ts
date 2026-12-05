@@ -1,57 +1,55 @@
-import type { Client } from '@libsql/client'
 import { serveStatic } from '@hono/node-server/serve-static'
+import type { Client } from '@libsql/client'
 import { APP_NAME } from '@capsulink/shared'
 import { Hono } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
-import { env } from './env'
+import type { AppConfig } from './env'
 import { errorHandler } from './middleware/error'
+import { configRoute } from './routes/config'
 import { healthRoute } from './routes/health'
+import { linksRoute } from './routes/links'
+import { shortLinksRoute } from './routes/shortlinks'
 
 export interface AppDependencies {
   db: Client
+  config: AppConfig
 }
 
-export function createApp({ db }: AppDependencies) {
+export function createApp({ db, config }: AppDependencies) {
   const app = new Hono()
 
   app.use('*', logger())
-  app.use('*', secureHeaders())
   app.use(
     '*',
-    bodyLimit({
-      maxSize: 1024 * 1024,
-      onError: (context) =>
-        context.json(
-          {
-            error: {
-              code: 'PAYLOAD_TOO_LARGE',
-              message: '请求体过大',
-            },
-          },
-          413,
-        ),
+    secureHeaders({
+      xFrameOptions: false,
+      crossOriginResourcePolicy: false,
+      crossOriginOpenerPolicy: false,
     }),
   )
   app.use(
     '/api/*',
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()),
+      origin: config.corsOrigins,
       allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-File-Name'],
       maxAge: 86400,
     }),
   )
 
   app.onError(errorHandler)
 
-  if (env.NODE_ENV !== 'production') {
+  if (config.nodeEnv !== 'production') {
     app.get('/', (context) => context.json({ name: APP_NAME, status: 'ok' }))
   }
 
   app.route('/api/health', healthRoute(db))
+  app.route('/api/config', configRoute(config))
+  app.route('/api/links', linksRoute(db, config))
+  app.route('/s', shortLinksRoute(db, config))
+
   app.all('/api/*', (context) =>
     context.json(
       {
@@ -64,7 +62,7 @@ export function createApp({ db }: AppDependencies) {
     ),
   )
 
-  if (env.NODE_ENV === 'production') {
+  if (config.nodeEnv === 'production') {
     app.use('/*', serveStatic({ root: './web' }))
     app.get('*', serveStatic({ path: './web/index.html' }))
   }

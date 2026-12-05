@@ -8,17 +8,21 @@
     "build": "vp pack",
     "start": "node dist/index.mjs",
     "test": "vp test",
-    "db:migrate": "vpx scripts/migrate.ts"
+    "db:migrate": "vpx scripts/migrate.ts",
+    "cleanup": "vpx scripts/cleanup.ts"
   },
   "dependencies": {
     "@capsulink/shared": "workspace:*",
     "@hono/node-server": "catalog:",
     "@hono/zod-validator": "catalog:",
     "@libsql/client": "catalog:",
+    "file-type": "catalog:",
     "hono": "catalog:",
+    "mime-types": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@types/mime-types": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"

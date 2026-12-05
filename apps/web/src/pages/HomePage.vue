@@ -1,125 +1,80 @@
 <script setup vapor lang="ts">
 import { onMounted, ref } from 'vue'
-import type { HealthResponse } from '@capsulink/shared'
-import {
-  TooltipContent,
-  TooltipPortal,
-  TooltipProvider,
-  TooltipRoot,
-  TooltipTrigger,
-} from 'reka-ui/vapor'
+import type { Link, PublicConfig } from '@capsulink/shared'
+import CapsuShareForm from '../components/CapsuShareForm.vue'
+import ResultCard from '../components/ResultCard.vue'
+import ToastStack from '../components/ToastStack.vue'
+import { useToast } from '../composables/useToast'
+import { getConfig } from '../lib/api'
+import { copyText } from '../lib/clipboard'
+import { COPY } from '../lib/copy'
 
-const health = ref<HealthResponse | null>(null)
-const error = ref<string | null>(null)
-const loading = ref(true)
+const config = ref<PublicConfig | null>(null)
+const configError = ref<string | null>(null)
+const result = ref<Link | null>(null)
+const { toasts, push, dismiss } = useToast()
 
-async function loadHealth() {
-  loading.value = true
-  error.value = null
+async function loadConfig() {
   try {
-    const response = await fetch('/api/health')
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`)
-    }
-    health.value = (await response.json()) as HealthResponse
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '无法连接后端'
-  } finally {
-    loading.value = false
+    config.value = await getConfig()
+    configError.value = null
+  } catch {
+    configError.value = '无法读取服务配置，将使用默认上传限制。'
   }
 }
 
-onMounted(loadHealth)
+function handleCreated(link: Link, copied: boolean) {
+  result.value = link
+  push('success', copied ? COPY.success : COPY.successManualCopy)
+}
+
+function handleError(_message: string) {
+  push('error', COPY.failure)
+}
+
+async function copyResult() {
+  if (!result.value) {
+    return
+  }
+  const copied = await copyText(result.value.shortUrl)
+  push(copied ? 'success' : 'error', copied ? COPY.success : COPY.copyFailed)
+}
+
+onMounted(loadConfig)
 </script>
 
 <template>
   <section class="grid gap-10">
     <div class="max-w-2xl">
-      <p class="mb-4 text-xs font-medium uppercase tracking-[0.2em] text-stone-500">
-        Full-stack scaffold
-      </p>
+      <p class="mb-4 text-xs font-medium uppercase tracking-[0.2em] text-stone-500">CapsuShare</p>
       <h1 class="text-4xl font-semibold tracking-tight text-stone-900 sm:text-5xl">
-        把链接收进胶囊。
+        把链接和文件收进胶囊。
       </h1>
       <p class="mt-5 text-base leading-7 text-stone-600">
-        CapsuLink 是一个以 Vue 3.6 Vapor、Hono 与 LibSQL 构建的全栈项目脚手架。当前页面只验证
-        前后端链路、数据库连接与 Vapor 渲染，业务模块将在后续迭代中加入。
+        用 CapsuShare 把任意链接、图片、视频、音频或 HTML 变成一个短小的分享入口。
+        自定义短码、转跳中继页和过期时间，都由你决定。
       </p>
+      <div class="mt-5 flex flex-wrap gap-2 text-xs text-stone-500">
+        <span class="rounded-[999px] border border-stone-200 bg-white px-3 py-1">自定义短码</span>
+        <span class="rounded-[999px] border border-stone-200 bg-white px-3 py-1">转跳中继页</span>
+        <span class="rounded-[999px] border border-stone-200 bg-white px-3 py-1">过期时间</span>
+        <span class="rounded-[999px] border border-stone-200 bg-white px-3 py-1"
+          >HTML 隔离预览</span
+        >
+      </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-3">
-      <article class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-widest text-stone-400">Frontend</p>
-        <p class="mt-3 text-lg font-semibold text-stone-900">Vue 3.6 RC</p>
-        <p class="mt-2 text-sm leading-6 text-stone-500">Vapor Mode + Vue Router 5</p>
-      </article>
-      <article class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-widest text-stone-400">Backend</p>
-        <p class="mt-3 text-lg font-semibold text-stone-900">Hono</p>
-        <p class="mt-2 text-sm leading-6 text-stone-500">Node 24 + zod</p>
-      </article>
-      <article class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-        <p class="text-xs font-medium uppercase tracking-widest text-stone-400">Database</p>
-        <p class="mt-3 text-lg font-semibold text-stone-900">LibSQL</p>
-        <p class="mt-2 text-sm leading-6 text-stone-500">@libsql/client 0.18</p>
-      </article>
-    </div>
+    <p
+      v-if="configError"
+      class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+    >
+      {{ configError }}
+    </p>
 
-    <section class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 class="text-lg font-semibold text-stone-900">运行状态</h2>
-          <p class="mt-1 text-sm text-stone-500">实时检查 API 与数据库连接。</p>
-        </div>
-        <TooltipProvider :delay-duration="200">
-          <TooltipRoot>
-            <span
-              class="inline-flex [&_button]:min-w-[6.5rem] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:rounded-[999px] [&_button]:border [&_button]:border-stone-300 [&_button]:bg-stone-50 [&_button]:px-4 [&_button]:py-2 [&_button]:text-sm [&_button]:font-medium [&_button]:text-stone-700 [&_button]:transition [&_button]:hover:border-stone-400 [&_button]:hover:bg-stone-100"
-              @click="loadHealth"
-            >
-              <TooltipTrigger>
-                {{ loading ? '检查中…' : '重新检查' }}
-              </TooltipTrigger>
-            </span>
-            <TooltipPortal>
-              <TooltipContent
-                side="bottom"
-                :side-offset="8"
-                class="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-600 shadow-lg"
-              >
-                重新请求 /api/health
-              </TooltipContent>
-            </TooltipPortal>
-          </TooltipRoot>
-        </TooltipProvider>
-      </div>
+    <CapsuShareForm :config="config" @created="handleCreated" @error="handleError" />
 
-      <div class="mt-6 grid gap-3 text-sm sm:grid-cols-3">
-        <div class="rounded-2xl bg-stone-50 p-4">
-          <p class="text-stone-500">API</p>
-          <p class="mt-1 font-medium" :class="health?.ok ? 'text-emerald-700' : 'text-stone-900'">
-            {{ loading ? '…' : health?.ok ? '正常' : error ? '不可用' : '未知' }}
-          </p>
-        </div>
-        <div class="rounded-2xl bg-stone-50 p-4">
-          <p class="text-stone-500">Database</p>
-          <p
-            class="mt-1 font-medium"
-            :class="health?.db === 'ok' ? 'text-emerald-700' : 'text-stone-900'"
-          >
-            {{ loading ? '…' : health?.db === 'ok' ? '已连接' : '未连接' }}
-          </p>
-        </div>
-        <div class="rounded-2xl bg-stone-50 p-4">
-          <p class="text-stone-500">Version</p>
-          <p class="mt-1 font-medium text-stone-900">{{ health?.version ?? '—' }}</p>
-        </div>
-      </div>
+    <ResultCard v-if="result" :link="result" @copy="copyResult" />
 
-      <p v-if="error" class="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        无法访问 API：{{ error }}。请确认后端已启动，或稍后重试。
-      </p>
-      <p v-else-if="health" class="mt-4 text-xs text-stone-400">最近检查：{{ health.timestamp }}</p>
-    </section>
+    <ToastStack :toasts="toasts" @dismiss="dismiss" />
   </section>
 </template>

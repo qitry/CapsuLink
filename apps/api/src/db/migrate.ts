@@ -31,7 +31,7 @@ export async function runMigrations(
     const transaction = await db.transaction('write')
 
     try {
-      await transaction.execute(sql)
+      await transaction.executeMultiple(sql)
       await transaction.execute({
         sql: 'INSERT INTO _migrations (id) VALUES (?)',
         args: [file],

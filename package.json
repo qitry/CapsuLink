@@ -16,7 +16,8 @@
     "typecheck:tsrs:local": "$HOME/.local/bin/tsrs --noEmit -p packages/shared/tsconfig.json && $HOME/.local/bin/tsrs --noEmit -p apps/api/tsconfig.json && $HOME/.local/bin/tsrs --runExternalCode --noEmit -p apps/web/tsconfig.json",
     "tsrs:build": "bash scripts/build-tsrs-plain.sh",
     "test": "vp run -r test",
-    "db:migrate": "pnpm --filter @capsulink/api db:migrate"
+    "db:migrate": "pnpm --filter @capsulink/api db:migrate",
+    "cleanup": "pnpm --filter @capsulink/api cleanup"
   },
   "devDependencies": {
     "@types/node": "catalog:",

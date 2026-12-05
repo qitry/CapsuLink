@@ -2,12 +2,16 @@ import { serve } from '@hono/node-server'
 import { createApp } from './app'
 import { createDb } from './db/client'
 import { runMigrations } from './db/migrate'
-import { env } from './env'
+import { env, toAppConfig } from './env'
+import { ensureStorageDirs } from './services/storage'
 
+const config = toAppConfig(env)
 const db = createDb()
+
+await ensureStorageDirs(config)
 await runMigrations(db)
 
-const app = createApp({ db })
+const app = createApp({ db, config })
 
 const server = serve(
   {
@@ -17,6 +21,7 @@ const server = serve(
   },
   (info) => {
     console.warn(`CapsuLink API listening on http://${env.HOST}:${info.port}`)
+    console.warn(`Public base URL: ${config.publicBaseUrl}`)
   },
 )
 

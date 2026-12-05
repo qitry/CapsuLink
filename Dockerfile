@@ -18,7 +18,12 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3001
+ENV PUBLIC_BASE_URL=http://localhost:3001
 ENV LIBSQL_URL=file:/app/data/capsulink.db
+ENV DATA_DIR=/app/data
+ENV MAX_UPLOAD_BYTES=104857600
+ENV HTML_PREVIEW_ALLOW_SCRIPTS=false
+ENV RATE_LIMIT_ENABLED=true
 
 COPY --from=build /app/runtime/node_modules ./node_modules
 COPY --from=build /app/runtime/dist ./dist

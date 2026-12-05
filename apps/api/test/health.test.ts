@@ -1,22 +1,20 @@
-import { createClient } from '@libsql/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { createApp } from '../src/app'
-import { runMigrations } from '../src/db/migrate'
+import { createTestContext, type TestContext } from './helpers'
 
 describe('GET /api/health', () => {
-  let db: ReturnType<typeof createClient>
+  let context: TestContext
 
   beforeEach(async () => {
-    db = createClient({ url: ':memory:' })
-    await runMigrations(db, new URL('../migrations', import.meta.url).pathname)
+    context = await createTestContext()
   })
 
-  afterEach(() => {
-    db.close()
+  afterEach(async () => {
+    await context.cleanup()
   })
 
   it('returns ok when the database responds', async () => {
-    const app = createApp({ db })
+    const app = createApp({ db: context.db, config: context.config })
     const response = await app.request('/api/health')
 
     expect(response.status).toBe(200)
@@ -27,7 +25,7 @@ describe('GET /api/health', () => {
   })
 
   it('returns a JSON 404 for unknown API routes', async () => {
-    const app = createApp({ db })
+    const app = createApp({ db: context.db, config: context.config })
     const response = await app.request('/api/unknown')
 
     expect(response.status).toBe(404)
