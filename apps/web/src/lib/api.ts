@@ -3,6 +3,7 @@ import {
   AdminLinksResponseSchema,
   AdminLoginResponseSchema,
   AnalyticsResponseSchema,
+  MigrationResponseSchema,
   ApiErrorSchema,
   CreateLinkResponseSchema,
   PublicConfigSchema,
@@ -10,6 +11,7 @@ import {
   type AdminLinksResponse,
   type AdminLoginResponse,
   type AnalyticsResponse,
+  type MigrationResponse,
   type Link,
   type PublicConfig,
 } from '@capsulink/shared'
@@ -83,6 +85,14 @@ export async function adminLogin(token: string): Promise<AdminLoginResponse> {
     },
   })
   return readJson(response, AdminLoginResponseSchema)
+}
+
+export async function migrateDatabase(): Promise<MigrationResponse> {
+  const response = await fetch('/api/admin/migrate', {
+    method: 'POST',
+    headers: { Accept: 'application/json', ...authHeaders() },
+  })
+  return readJson(response, MigrationResponseSchema)
 }
 
 export async function createUrlLink(input: CreateUrlLinkOptions): Promise<Link> {

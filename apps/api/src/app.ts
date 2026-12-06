@@ -15,7 +15,7 @@ export interface AppDependencies {
   db: Client | null
   config: AppConfig
   cache: LinkCache
-  kv: KVNamespace
+  kv?: KVNamespace
 }
 
 export function createApp({ db, config, cache, kv }: AppDependencies) {
@@ -43,7 +43,7 @@ export function createApp({ db, config, cache, kv }: AppDependencies) {
   app.onError(errorHandler)
 
   app.route('/api/health', healthRoute(db))
-  app.route('/api/config', configRoute(config))
+  app.route('/api/config', configRoute(config, db))
   app.route('/api/links', linksRoute(db, config, cache, kv))
   app.route('/api/admin', adminRoute(db, config, cache, kv))
   app.route('/s', shortLinksRoute(db, cache))

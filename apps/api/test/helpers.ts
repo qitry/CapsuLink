@@ -34,7 +34,10 @@ export interface TestContext {
   cleanup: () => Promise<void>
 }
 
-export async function createTestContext(overrides: Partial<AppConfig> = {}): Promise<TestContext> {
+export async function createTestContext(
+  overrides: Partial<AppConfig> = {},
+  options: { migrate?: boolean; kv?: boolean } = {},
+): Promise<TestContext> {
   const root = await mkdtemp(join(tmpdir(), 'capsulink-worker-test-'))
   const config: AppConfig = {
     publicBaseUrl: 'http://localhost:5173',
@@ -55,14 +58,16 @@ export async function createTestContext(overrides: Partial<AppConfig> = {}): Pro
   }
 
   const db = createClient({ url: ':memory:' })
-  await runMigrations(db, migrationsDir)
+  if (options.migrate !== false) {
+    await runMigrations(db, migrationsDir)
+  }
 
   const cache = new MemoryLinkCache()
   const app = createApp({
     db: config.databaseConfigured ? db : null,
     config,
     cache,
-    kv: new FakeKv() as unknown as KVNamespace,
+    ...(options.kv === false ? {} : { kv: new FakeKv() as unknown as KVNamespace }),
   })
 
   return {

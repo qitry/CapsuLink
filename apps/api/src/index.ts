@@ -1,15 +1,16 @@
 import { createApp } from './app'
 import { getDb } from './db/client'
 import { readConfig, type Bindings } from './env'
-import { KvLinkCache } from './services/cache'
+import { KvLinkCache, MemoryLinkCache } from './services/cache'
 import { runKeepAlive } from './services/keepalive'
 
 export default {
   async fetch(request: Request, env: Bindings, ctx: ExecutionContext): Promise<Response> {
     const config = readConfig(env, new URL(request.url).origin)
     const db = getDb(config)
-    const cache = new KvLinkCache(env.CACHE)
-    const app = createApp({ db, config, cache, kv: env.CACHE })
+    const kv = env.SHORTURL_CACHE ?? env.CACHE
+    const cache = kv ? new KvLinkCache(kv) : new MemoryLinkCache()
+    const app = createApp({ db, config, cache, ...(kv ? { kv } : {}) })
 
     const url = new URL(request.url)
     const isAppRoute = url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/')

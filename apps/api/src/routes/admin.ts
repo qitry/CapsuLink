@@ -1,6 +1,7 @@
 import type { Client } from '@libsql/client'
 import { type AdminLink, type AnalyticsResponse } from '@capsulink/shared'
 import { Hono } from 'hono'
+import { runWorkerMigrations } from '../db/migrations'
 import { deleteLinkById, findLinkByCode } from '../db/links'
 import {
   deleteAccessesByLinkId,
@@ -56,7 +57,7 @@ export function adminRoute(
   db: Client | null,
   config: AppConfig,
   cache: LinkCache,
-  kv: KVNamespace,
+  kv?: KVNamespace,
 ) {
   const route = new Hono()
 
@@ -69,6 +70,12 @@ export function adminRoute(
       authRequired: config.authRequired,
     }),
   )
+
+  route.post('/migrate', async (context) => {
+    const client = requireDb(db)
+    const applied = await runWorkerMigrations(client)
+    return context.json({ ok: true, applied })
+  })
 
   route.get('/links', async (context) => {
     const client = requireDb(db)

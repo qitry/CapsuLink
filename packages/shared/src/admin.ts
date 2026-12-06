@@ -88,9 +88,15 @@ export const AdminDeleteResponseSchema = z.object({
   ok: z.boolean(),
 })
 
+export const MigrationResponseSchema = z.object({
+  ok: z.boolean(),
+  applied: z.array(z.string()),
+})
+
 export type AdminLink = z.infer<typeof AdminLinkSchema>
 export type AdminLinksResponse = z.infer<typeof AdminLinksResponseSchema>
 export type AccessRecord = z.infer<typeof AccessRecordSchema>
 export type AnalyticsResponse = z.infer<typeof AnalyticsResponseSchema>
 export type AdminLoginResponse = z.infer<typeof AdminLoginResponseSchema>
 export type AdminDeleteResponse = z.infer<typeof AdminDeleteResponseSchema>
+export type MigrationResponse = z.infer<typeof MigrationResponseSchema>

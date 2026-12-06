@@ -6,11 +6,14 @@ import { runMigrations } from '../src/db/migrate'
 import type { AppConfig } from '../src/env'
 import { MemoryLinkCache } from '../src/services/cache'
 
-const PORT = 8787
+const PORT = Number(process.env.MOCK_PORT ?? 8787)
 const BASE = `http://127.0.0.1:${PORT}`
 
 const db = createClient({ url: ':memory:' })
-await runMigrations(db, resolve('migrations'))
+const skipMigrations = process.env.MOCK_SKIP_MIGRATIONS === '1'
+if (!skipMigrations) {
+  await runMigrations(db, resolve('migrations'))
+}
 
 const adminToken = process.env.ADMIN_TOKEN?.trim() || undefined
 
@@ -227,5 +230,5 @@ const server = createServer(async (request, response) => {
 })
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`CapsuLink mock API on ${BASE}`)
+  console.log(`CapsuLink mock API on ${BASE}${skipMigrations ? ' (migrations skipped)' : ''}`)
 })

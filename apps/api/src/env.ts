@@ -1,5 +1,6 @@
 export interface Bindings {
-  CACHE: KVNamespace
+  CACHE?: KVNamespace
+  SHORTURL_CACHE?: KVNamespace
   ASSETS: Fetcher
   LIBSQL_URL?: string
   LIBSQL_AUTH_TOKEN?: string

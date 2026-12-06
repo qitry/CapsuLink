@@ -12,7 +12,7 @@ CapsuLink 是一个运行在 Cloudflare Workers 上的短链接应用。动作/�
 Cloudflare Worker
 ├── Hono（Web 标准路由）
 ├── @libsql/client/web → 远程 LibSQL / Turso
-├── KV binding CACHE  → 链接元数据缓存
+├── KV binding SHORTURL_CACHE / CACHE → 链接元数据缓存
 ├── accesses 表       → 访问分析
 └── Workers Assets    → apps/web/dist
 
@@ -66,6 +66,7 @@ apps/web/src/assets/harmonyos  HarmonyOS 图标字体（MIT，vendored）
 apps/web/src/assets/world.json 世界地图路径（CC-BY-4.0，已四舍五入）
 apps/api                    Cloudflare Worker + Hono
 apps/api/migrations         LibSQL 迁移
+apps/api/src/db/migrations.ts Worker 内置迁移 SQL（与 migrations 文件同步）
 apps/api/test               Hono app.request 集成测试
 apps/api/scripts            迁移、清理、本地 mock API
 apps/api/src/services/keepalive.ts 每周 Turso 读写保活
@@ -101,6 +102,7 @@ pnpm deploy               # 构建 Web 并部署 Worker
 | `POST`   | `/api/links/url`         | 创建 URL 短链（可选鉴权）          |
 | `GET`    | `/api/links/:code`       | 查询元数据（可选鉴权）             |
 | `POST`   | `/api/admin/login`       | 验证访问 Token                     |
+| `POST`   | `/api/admin/migrate`     | 创建缺失的数据库表                 |
 | `GET`    | `/api/admin/links`       | 链接列表、搜索、分页               |
 | `DELETE` | `/api/admin/links/:code` | 删除链接及其访问记录               |
 | `GET`    | `/api/admin/analytics`   | 访问分析、分布、最近访问           |
@@ -132,7 +134,10 @@ Vite 代理必须写成 `'^/s/'`，不能写 `'/s'`，否则 `/src/*` 也会被�
 - `interstitial` 默认 `0`（关闭），创建时显式传 `true` 才开启中继页。
 - 过期访问惰性返回 `410`；`pnpm cleanup` 删除过期链接及其 `accesses` 记录。
 - 迁移 runner 使用 `transaction.executeMultiple(sql)` 执行多语句 SQL 文件；不要改回 `execute(sql)`，否则只会执行第一条语句。
+- Worker 内置迁移在 `src/db/migrations.ts`，与 `migrations/*.sql` 保持同步；`test/migrations.test.ts` 会校验。
+- `/api/config` 返回 `databaseMigrated`；未迁移时首页显示「初始化数据库」按钮，调用 `POST /api/admin/migrate`。
 - KV 缓存：`v1:link:<code>` TTL 60 秒，`v1:miss:<code>` TTL 10 秒；创建成功后写缓存，删除/过期时清理。
+- KV binding 支持 `SHORTURL_CACHE`（根配置默认）和 `CACHE`（本地 API 配置默认）；都缺失时退化为进程内缓存和进程内限流，不能直接访问 `env.CACHE`。
 - 访问计数和分析记录通过 `ctx.waitUntil` 异步写数据库，不经过 KV；分析失败不能影响短链跳转。
 - 限流使用 KV 计数器（IP + 时间窗口），是轻量近似限流；严格限流配合 Cloudflare WAF。
 
@@ -194,6 +199,7 @@ Vite 代理必须写成 `'^/s/'`，不能写 `'/s'`，否则 `/src/*` 也会被�
 - 新建链接表单放在弹窗中，由「新建链接」按钮打开；不要默认常驻页面，也不要给表单再套一层卡片。弹窗本身是对话框，关闭后回到链接管理页面。
 - 登录页不要套卡片；输入 Token 后进入链接管理后台。
 - 后台使用 `AdminDashboard`、`LinkTable`、`AnalyticsPanel`、`WorldMap`、`BarList`、`VisitsTable`、`DropdownSelect`。
+- 未迁移时使用 `MigrationView`，按钮调用迁移接口，成功后 `init(true)` 刷新配置。
 - 访问分析包含地图、国家/地区、地区、城市、来源、浏览器、系统、设备、链接、24 小时、每日趋势和访问明细；不要只做一两个统计数字。
 - 不显示技术栈 tag、功能 tag、营销长文案、页脚宣传语。
 - 所有组件使用 `<script setup vapor lang="ts">`。
@@ -230,7 +236,7 @@ pnpm test
 pnpm build:all
 ```
 
-- `pnpm test`：API 9 个测试文件、43 个用例，Web 1 个测试文件、3 个用例；API 使用内存 LibSQL + Hono `app.request` 覆盖创建、重复短码、URL 校验、中继页、直接跳转、404/410、KV 缓存、miss 缓存、配置、工具函数、Token 鉴权、链接列表/删除、访问记录、分析聚合、UA 解析。
+- `pnpm test`：API 10 个测试文件、48 个用例，Web 1 个测试文件、3 个用例；API 使用内存 LibSQL + Hono `app.request` 覆盖创建、重复短码、URL 校验、中继页、直接跳转、404/410、KV 缓存、miss 缓存、配置、工具函数、Token 鉴权、链接列表/删除、访问记录、分析聚合、UA 解析。
 - `pnpm build`：只构建 Web，供 Cloudflare Deploy 按钮使用；`pnpm build:all` 构建 Web 并执行 `wrangler deploy --dry-run --outdir dist`。
 - 当前容器 `wrangler dev` / workerd 可能因 tcmalloc 地址空间限制崩溃；不要反复重试。用 `app.request` 测试与 `wrangler deploy --dry-run` 作为替代证据。
 - 需要本地 UI 验证且 workerd 不可用时，运行 `ADMIN_TOKEN=secret pnpm dev:mock` 启动内存 API（端口 8787）+ Vite（5173）；mock 数据不持久化，并会模拟 Cloudflare 地理位置。该 mock 仅用于开发验证，不是生产实现。
@@ -248,5 +254,6 @@ VERIFY_URL=http://127.0.0.1:5173/ VERIFY_MOUNT='#app' VERIFY_FULL=1 \
 
 - GitHub Actions：`.github/workflows/ci.yml`，使用 `voidzero-dev/setup-vp@v1.22.0`，执行 install、check、typecheck、test、`pnpm build:all`。
 - 一键部署：根目录 `wrangler.jsonc`、根 `build` / `deploy` 脚本和 `.dev.vars.example` 供 Cloudflare Deploy 按钮读取；Turso 免费数据库步骤写在 README。
+- 根 KV binding 使用 `SHORTURL_CACHE`；代码同时兼容 `CACHE`，缺失时降级，避免 `env.CACHE.get` 运行时崩溃。
 - 不再提供 Dockerfile；Cloudflare Workers 直接部署。
 - Git 提交信息使用单行 Apache 规范。

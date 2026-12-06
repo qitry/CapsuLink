@@ -58,6 +58,7 @@ export const PublicConfigSchema = z.object({
   maxUrlLength: z.number().int(),
   defaultCodeLength: z.number().int(),
   databaseConfigured: z.boolean(),
+  databaseMigrated: z.boolean(),
   authRequired: z.boolean(),
 })
 

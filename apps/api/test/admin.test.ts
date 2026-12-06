@@ -296,6 +296,43 @@ describe('admin auth and management', () => {
     })
   })
 
+  it('reports an unmigrated database and migrates it from the admin API', async () => {
+    await context.cleanup()
+    context = await createTestContext(
+      { adminToken: 'secret', authRequired: true },
+      { migrate: false },
+    )
+
+    const before = await context.app.request('/api/config')
+    await expect(before.json()).resolves.toMatchObject({
+      databaseConfigured: true,
+      databaseMigrated: false,
+      authRequired: true,
+    })
+
+    const migrated = await context.app.request('/api/admin/migrate', {
+      method: 'POST',
+      headers: auth,
+    })
+    expect(migrated.status).toBe(200)
+    const migrationBody = (await migrated.json()) as { ok: boolean; applied: string[] }
+    expect(migrationBody.ok).toBe(true)
+    expect(migrationBody.applied).toHaveLength(3)
+
+    const after = await context.app.request('/api/config')
+    await expect(after.json()).resolves.toMatchObject({
+      databaseConfigured: true,
+      databaseMigrated: true,
+    })
+
+    const created = await context.app.request('/api/links/url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...auth },
+      body: JSON.stringify({ url: 'https://example.com/migrated' }),
+    })
+    expect(created.status).toBe(201)
+  })
+
   it('leaves the admin open when no token is configured', async () => {
     await context.cleanup()
     context = await createTestContext()

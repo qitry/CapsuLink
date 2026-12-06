@@ -19,7 +19,7 @@ export function linksRoute(
   db: Client | null,
   config: AppConfig,
   cache: LinkCache,
-  kv: KVNamespace,
+  kv?: KVNamespace,
 ) {
   const route = new Hono()
 

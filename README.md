@@ -62,7 +62,7 @@ turso db tokens create capsulink
 点击页面顶部的 **Deploy to Cloudflare** 按钮，Cloudflare 会：
 
 1. 把仓库克隆到你的 GitHub 账号
-2. 自动创建并绑定 `CACHE` KV namespace
+2. 自动创建并绑定 `SHORTURL_CACHE` KV namespace
 3. 执行 `pnpm build` 构建 Web
 4. 执行 `pnpm deploy` 部署 Worker
 5. 安装每周 Turso 保活 Cron Trigger
@@ -75,7 +75,7 @@ turso db tokens create capsulink
 - `ADMIN_TOKEN`：可选；填了以后进入后台需要 Token
 - `PUBLIC_BASE_URL`：**留空**，应用会自动使用 Worker 的实际访问域名（`workers.dev` 或自定义域名）
 
-部署完成后，还需要对 Turso 执行一次迁移。可以在本地仓库执行：
+部署完成后，如果数据库还没有迁移，首次进入后台会显示「初始化数据库」页面，点击按钮即可执行迁移。也可以在本地仓库执行：
 
 ```bash
 cp apps/api/.dev.vars.example apps/api/.dev.vars
@@ -85,7 +85,7 @@ pnpm install
 pnpm db:migrate
 ```
 
-迁移会创建 `links`、`accesses` 和 `_migrations` 表。没有执行迁移时，创建链接会返回数据库错误。
+迁移会创建 `links`、`accesses` 和 `_migrations` 表。没有执行迁移时，后台会先显示初始化页面，不会直接进入链接管理。
 
 > Cloudflare 的 Deploy 按钮对 monorepo 的支持有限。本项目已经提供根目录 `wrangler.jsonc`，并让根 `build` / `deploy` 脚本适配一键部署；如果按钮在你的账号下仍然因为 monorepo 构建失败，请使用下面的手动部署流程。
 
@@ -102,10 +102,10 @@ pnpm install
 ### 2. 创建 KV namespace
 
 ```bash
-pnpm --filter @capsulink/api exec wrangler kv namespace create CACHE
+pnpm --filter @capsulink/api exec wrangler kv namespace create SHORTURL_CACHE
 ```
 
-把输出的 id 写入根目录 `wrangler.jsonc` 的 `kv_namespaces[0].id`。
+把输出的 id 写入根目录 `wrangler.jsonc` 中 `SHORTURL_CACHE` binding 的 `id`。
 
 ### 3. 配置 Turso
 
@@ -179,6 +179,36 @@ Weekly Turso keepalive completed: 2026-12-01T03:00:00.000Z -> 2026-12-08T03:00:0
 
 Cron Trigger 只在 Cloudflare 生产环境执行；`pnpm dev` 本地不会自动触发。Turso 的归档策略可能调整，以 Turso 官方文档为准。
 
+## 首次访问与数据库迁移
+
+`/api/config` 会返回：
+
+- `databaseConfigured`：是否配置了远程 LibSQL / Turso
+- `databaseMigrated`：`links`、`accesses`、`app_meta` 等迁移是否已经执行
+
+如果数据库已配置但还没有迁移，首页不会直接进入管理后台，而是显示「初始化数据库」页面。点击「执行迁移」会调用：
+
+```text
+POST /api/admin/migrate
+```
+
+迁移接口只创建缺失的表，不会删除现有数据。设置 `ADMIN_TOKEN` 时，需要先登录再点击迁移。
+
+如果不想使用界面，也可以运行：
+
+```bash
+pnpm db:migrate
+```
+
+### KV 绑定与降级
+
+代码同时支持以下 KV binding 名称：
+
+- `SHORTURL_CACHE`（根目录 `wrangler.jsonc` 默认）
+- `CACHE`（`apps/api/wrangler.jsonc` 本地开发默认）
+
+如果两个 binding 都不存在，Worker 会退化为进程内缓存和进程内限流，不会因为 `env.CACHE` 为 `undefined` 而崩溃。生产环境仍建议绑定 KV，以获得跨 isolate 的缓存和更准确的限流。
+
 ## 本地开发
 
 ```bash
@@ -233,7 +263,7 @@ Cloudflare KV binding：
 
 ```jsonc
 {
-  "kv_namespaces": [{ "binding": "CACHE", "id": "<namespace-id>" }],
+  "kv_namespaces": [{ "binding": "SHORTURL_CACHE", "id": "<namespace-id>" }],
 }
 ```
 
@@ -267,6 +297,7 @@ Cloudflare KV binding：
 | `POST`   | `/api/links/url`         | 创建 URL 短链（可选鉴权）          |
 | `GET`    | `/api/links/:code`       | 查询元数据（可选鉴权）             |
 | `POST`   | `/api/admin/login`       | 验证访问 Token                     |
+| `POST`   | `/api/admin/migrate`     | 创建缺失的数据库表                 |
 | `GET`    | `/api/admin/links`       | 链接列表、搜索、分页               |
 | `DELETE` | `/api/admin/links/:code` | 删除链接及其访问记录               |
 | `GET`    | `/api/admin/analytics`   | 访问分析、分布、最近访问           |

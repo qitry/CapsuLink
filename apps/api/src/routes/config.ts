@@ -1,19 +1,22 @@
 import type { Client } from '@libsql/client'
 import { Hono } from 'hono'
 import type { AppConfig } from '../env'
+import { isDatabaseMigrated } from '../db/migrations'
 
-export function configRoute(config: AppConfig) {
+export function configRoute(config: AppConfig, db: Client | null) {
   const route = new Hono()
 
-  route.get('/', (context) =>
-    context.json({
+  route.get('/', async (context) => {
+    const databaseMigrated = db ? await isDatabaseMigrated(db) : false
+    return context.json({
       publicBaseUrl: config.publicBaseUrl,
       maxUrlLength: config.maxUrlLength,
       defaultCodeLength: config.defaultCodeLength,
       databaseConfigured: config.databaseConfigured,
+      databaseMigrated,
       authRequired: config.authRequired,
-    }),
-  )
+    })
+  })
 
   return route
 }

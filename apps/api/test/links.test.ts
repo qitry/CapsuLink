@@ -110,9 +110,47 @@ describe('Worker link API', () => {
     await expect(config.json()).resolves.toMatchObject({
       publicBaseUrl: 'http://localhost:5173',
       databaseConfigured: true,
+      databaseMigrated: true,
       authRequired: false,
       maxUrlLength: 2048,
       defaultCodeLength: 6,
+    })
+  })
+
+  it('works without a KV binding', async () => {
+    await context.cleanup()
+    context = await createTestContext({}, { kv: false })
+
+    const response = await context.app.request('/api/links/url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/no-kv', code: 'nokv01' }),
+    })
+    expect(response.status).toBe(201)
+  })
+
+  it('uses the in-memory rate limiter when KV is missing', async () => {
+    await context.cleanup()
+    context = await createTestContext(
+      { rateLimit: { enabled: true, windowMs: 60_000, max: 1 } },
+      { kv: false },
+    )
+
+    const first = await context.app.request('/api/links/url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/rate-1', code: 'rate01' }),
+    })
+    const second = await context.app.request('/api/links/url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/rate-2', code: 'rate02' }),
+    })
+
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(429)
+    await expect(second.json()).resolves.toMatchObject({
+      error: { code: 'RATE_LIMITED' },
     })
   })
 
