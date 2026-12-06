@@ -2,6 +2,7 @@ import { createApp } from './app'
 import { getDb } from './db/client'
 import { readConfig, type Bindings } from './env'
 import { KvLinkCache } from './services/cache'
+import { runKeepAlive } from './services/keepalive'
 
 export default {
   async fetch(request: Request, env: Bindings, ctx: ExecutionContext): Promise<Response> {
@@ -25,5 +26,31 @@ export default {
     }
 
     return app.fetch(request, env, ctx)
+  },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: Bindings,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    const config = readConfig(env)
+    if (!config.databaseConfigured) {
+      console.warn('Weekly keepalive skipped: LIBSQL_URL is not configured')
+      return
+    }
+
+    const db = getDb(config)
+    if (!db) {
+      return
+    }
+
+    try {
+      const result = await runKeepAlive(db)
+      console.warn(
+        `Weekly Turso keepalive completed: ${result.previous ?? 'none'} -> ${result.current}`,
+      )
+    } catch (error) {
+      console.error('Weekly Turso keepalive failed', error)
+    }
   },
 }

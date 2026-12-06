@@ -24,6 +24,7 @@ CapsuLink 是一个运行在 Cloudflare Workers 上的短链接与访问分析�
 - 中英双语界面，HarmonyOS Sans SC + 鸿蒙图标字体
 - 黑白灰、小圆角、无多余 tag 的极简界面
 - 链接元数据 KV 缓存；创建接口按 IP 限流
+- 每周 Cron Trigger 对 Turso 执行一次读写保活，避免免费数据库因长期不活跃被归档
 
 ## 一键部署到 Cloudflare
 
@@ -64,7 +65,8 @@ turso db tokens create capsulink
 2. 自动创建并绑定 `CACHE` KV namespace
 3. 执行 `pnpm build` 构建 Web
 4. 执行 `pnpm deploy` 部署 Worker
-5. 提示填写 `LIBSQL_URL`、`LIBSQL_AUTH_TOKEN`、可选的 `ADMIN_TOKEN`
+5. 安装每周 Turso 保活 Cron Trigger
+6. 提示填写 `LIBSQL_URL`、`LIBSQL_AUTH_TOKEN`、可选的 `ADMIN_TOKEN`
 
 部署时：
 
@@ -149,6 +151,33 @@ pnpm deploy
 
 - 直接把 Worker 绑定到自定义域名时，`PUBLIC_BASE_URL` 可以留空，短链会自动使用请求域名。
 - 如果前端和 API 不在同一个 origin，或者你希望固定短链域名，设置 `PUBLIC_BASE_URL`。
+
+## Turso 防归档（每周 Cron Trigger）
+
+Turso 的免费数据库可能因长期不活跃被归档。项目内置了一个每周执行的 Cron Trigger：
+
+```jsonc
+{
+  "triggers": {
+    "crons": ["0 3 * * 1"],
+  },
+}
+```
+
+- 时间：每周一 03:00 UTC
+- 执行内容：对 `app_meta` 表执行一次 `SELECT` 和一次 `INSERT ... ON CONFLICT DO UPDATE`
+- 写入键：`last_keepalive_at`
+- 不读取或修改用户链接、访问记录
+- 未配置 `LIBSQL_URL` 时自动跳过
+- 失败只写 Worker 日志，不影响正常请求
+
+部署后可以用 `wrangler tail` 查看：
+
+```text
+Weekly Turso keepalive completed: 2026-12-01T03:00:00.000Z -> 2026-12-08T03:00:00.000Z
+```
+
+Cron Trigger 只在 Cloudflare 生产环境执行；`pnpm dev` 本地不会自动触发。Turso 的归档策略可能调整，以 Turso 官方文档为准。
 
 ## 本地开发
 
@@ -282,6 +311,8 @@ CREATE TABLE links (
   last_accessed_at TEXT
 );
 ```
+
+`app_meta` 表保存初始化时间和每周保活时间，保活逻辑只读写 `last_keepalive_at`。
 
 KV 缓存：
 

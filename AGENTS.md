@@ -68,6 +68,7 @@ apps/api                    Cloudflare Worker + Hono
 apps/api/migrations         LibSQL 迁移
 apps/api/test               Hono app.request 集成测试
 apps/api/scripts            迁移、清理、本地 mock API
+apps/api/src/services/keepalive.ts 每周 Turso 读写保活
 packages/shared             zod schema、链接/分析类型、中英文字典
 wrangler.jsonc              一键部署 / 手动部署使用的根 Worker 配置
 ```
@@ -134,6 +135,14 @@ Vite 代理必须写成 `'^/s/'`，不能写 `'/s'`，否则 `/src/*` 也会被�
 - KV 缓存：`v1:link:<code>` TTL 60 秒，`v1:miss:<code>` TTL 10 秒；创建成功后写缓存，删除/过期时清理。
 - 访问计数和分析记录通过 `ctx.waitUntil` 异步写数据库，不经过 KV；分析失败不能影响短链跳转。
 - 限流使用 KV 计数器（IP + 时间窗口），是轻量近似限流；严格限流配合 Cloudflare WAF。
+
+## Turso 保活
+
+- 根 `wrangler.jsonc` 与 `apps/api/wrangler.jsonc` 都配置 `triggers.crons = ["0 3 * * 1"]`，每周一 03:00 UTC 执行。
+- Worker 的 `scheduled` 入口调用 `runKeepAlive(db)`，对 `app_meta` 执行一次 `SELECT` 和一次 `INSERT ... ON CONFLICT DO UPDATE`，写入 `last_keepalive_at`。
+- 不读写用户链接和访问记录；未配置 `LIBSQL_URL` 时跳过；失败只记录 Worker 日志。
+- 测试：`apps/api/test/keepalive.test.ts`。
+- Cron Trigger 只在生产环境执行；本地 `wrangler dev` 不会自动触发。
 
 ## Worker 约束
 
@@ -221,7 +230,7 @@ pnpm test
 pnpm build:all
 ```
 
-- `pnpm test`：API 8 个测试文件、42 个用例，Web 1 个测试文件、3 个用例；API 使用内存 LibSQL + Hono `app.request` 覆盖创建、重复短码、URL 校验、中继页、直接跳转、404/410、KV 缓存、miss 缓存、配置、工具函数、Token 鉴权、链接列表/删除、访问记录、分析聚合、UA 解析。
+- `pnpm test`：API 9 个测试文件、43 个用例，Web 1 个测试文件、3 个用例；API 使用内存 LibSQL + Hono `app.request` 覆盖创建、重复短码、URL 校验、中继页、直接跳转、404/410、KV 缓存、miss 缓存、配置、工具函数、Token 鉴权、链接列表/删除、访问记录、分析聚合、UA 解析。
 - `pnpm build`：只构建 Web，供 Cloudflare Deploy 按钮使用；`pnpm build:all` 构建 Web 并执行 `wrangler deploy --dry-run --outdir dist`。
 - 当前容器 `wrangler dev` / workerd 可能因 tcmalloc 地址空间限制崩溃；不要反复重试。用 `app.request` 测试与 `wrangler deploy --dry-run` 作为替代证据。
 - 需要本地 UI 验证且 workerd 不可用时，运行 `ADMIN_TOKEN=secret pnpm dev:mock` 启动内存 API（端口 8787）+ Vite（5173）；mock 数据不持久化，并会模拟 Cloudflare 地理位置。该 mock 仅用于开发验证，不是生产实现。
