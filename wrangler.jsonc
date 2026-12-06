@@ -3,6 +3,7 @@
   "name": "capsulink",
   "main": "apps/api/src/index.ts",
   "compatibility_date": "2026-12-05",
+  "keep_vars": true,
   "assets": {
     "directory": "apps/web/dist",
     "binding": "ASSETS",
