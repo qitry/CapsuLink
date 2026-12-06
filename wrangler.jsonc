@@ -14,10 +14,7 @@
   },
   "kv_namespaces": [
     {
-      "binding": "CACHE",
-      // Deploy to Cloudflare provisions this automatically.
-      // For manual deploys, replace it with `wrangler kv namespace create CACHE`.
-      "id": "00000000000000000000000000000000",
+      "binding": "SHORTURL_CACHE"
     },
   ],
 }
